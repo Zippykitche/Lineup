@@ -37,7 +37,23 @@ export function TasksPage() {
   const isEditor = currentUser?.role === 'editor';
   const canCreateTask = isSuperAdmin || isEditor;
 
-  const filteredTasks = tasks.filter((task) => {
+  // Handles ISO strings and serialized Firestore timestamps ({ _seconds } / { seconds })
+  const getCreatedTime = (task: Task) => {
+    const value = task.createdAt as unknown;
+    if (!value) return 0;
+    if (typeof value === 'object') {
+      const ts = value as { _seconds?: number; seconds?: number };
+      const seconds = ts._seconds ?? ts.seconds;
+      return seconds ? seconds * 1000 : 0;
+    }
+    const time = new Date(value as string | number).getTime();
+    return Number.isNaN(time) ? 0 : time;
+  };
+
+  // MOST RECENTLY CREATED TASKS FIRST
+  const filteredTasks = [...tasks]
+    .sort((a, b) => getCreatedTime(b) - getCreatedTime(a))
+    .filter((task) => {
     const isMyTask = task.assigneeIds?.includes(currentUser?.id || '');
     const matchesViewMode = viewMode === 'all' || isMyTask;
 

@@ -34,6 +34,48 @@ const normalizeEvent = (eventData = {}, id = null) => {
   };
 };
 
+/**
+ * Mark events whose end time has passed as "Done".
+ * Updates the given (normalized) events in place and persists the change to Firestore.
+ */
+const markPastEventsDone = async (events) => {
+  const now = Date.now();
+  const toUpdate = events.filter((event) => {
+    if (!event.id || !event.date || event.status === 'Done') return false;
+    const end = new Date(`${event.date}T${event.endTime || '23:59'}`).getTime();
+    return !Number.isNaN(end) && end < now;
+  });
+
+  if (toUpdate.length === 0) return events;
+
+  const updatedAt = new Date().toISOString();
+
+  // Firestore batches are limited to 500 writes
+  for (let i = 0; i < toUpdate.length; i += 500) {
+    const batch = db.batch();
+    toUpdate.slice(i, i + 500).forEach((event) => {
+      batch.update(db.collection('events').doc(event.id), { status: 'Done', updatedAt });
+    });
+    await batch.commit();
+  }
+
+  toUpdate.forEach((event) => {
+    event.status = 'Done';
+    event.updatedAt = updatedAt;
+  });
+
+  console.log(`✅ Auto-marked ${toUpdate.length} past event(s) as Done`);
+  return events;
+};
+
+const markPastEventsDoneSafely = async (events) => {
+  try {
+    await markPastEventsDone(events);
+  } catch (err) {
+    console.error('AUTO-MARK DONE ERROR:', err.message);
+  }
+};
+
 const normalizeOutputType = (value) => {
   const mapping = {
     'TV Package': 'TV',
@@ -133,6 +175,7 @@ export const getPublicEvents = async (req, res) => {
       .where('isPublic', '==', true)
       .get();
     const firestoreEvents = snapshot.docs.map(doc => normalizeEvent(doc.data(), doc.id));
+    await markPastEventsDoneSafely(firestoreEvents);
     
     const year = new Date().getFullYear();
     const holidays = await getHolidays(year);
@@ -165,6 +208,7 @@ export const getAllEvents = async (req, res) => {
   try {
     const snapshot = await db.collection('events').orderBy('date', 'desc').get();
     const events = snapshot.docs.map(doc => normalizeEvent(doc.data(), doc.id));
+    await markPastEventsDoneSafely(events);
     
     // Final sort to handle time consistency
     events.sort((a, b) => {
@@ -189,6 +233,7 @@ export const getMyEvents = async (req, res) => {
       .get();
 
     const events = snapshot.docs.map(doc => normalizeEvent(doc.data(), doc.id));
+    await markPastEventsDoneSafely(events);
     
     events.sort((a, b) => {
       const keyA = `${a.date}T${a.startTime}`;

@@ -116,6 +116,7 @@ export class RestAdapter implements IApiAdapter {
       priority: task.priority,
       createdBy: task.created_by || task.createdBy,
       description: task.description,
+      createdAt: task.created_at || task.createdAt,
     };
   }
 

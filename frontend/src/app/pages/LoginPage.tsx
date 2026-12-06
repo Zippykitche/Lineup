@@ -134,19 +134,10 @@ export function LoginPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="password" className="text-slate-200 text-sm font-medium flex items-center gap-2">
-                        <Lock className="w-4 h-4 text-blue-400" />
-                        Password
-                      </Label>
-                      <button
-                        type="button"
-                        onClick={() => setView('forgot-password')}
-                        className="text-xs font-medium text-blue-400 hover:text-white transition-colors"
-                      >
-                        Forgot Password?
-                      </button>
-                    </div>
+                    <Label htmlFor="password" className="text-slate-200 text-sm font-medium flex items-center gap-2">
+                      <Lock className="w-4 h-4 text-blue-400" />
+                      Password
+                    </Label>
                     <div className="relative">
                       <Input
                         id="password"
@@ -163,6 +154,15 @@ export function LoginPage() {
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors p-1"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setView('forgot-password')}
+                        className="text-xs font-medium text-blue-400 hover:text-white transition-colors"
+                      >
+                        Forgot Password?
                       </button>
                     </div>
                   </div>

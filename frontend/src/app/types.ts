@@ -51,6 +51,7 @@ export interface Task {
   createdBy: string;
   description?: string;
   eventId?: string | null;
+  createdAt?: string; // ISO date string
 }
 
 export interface Notification {

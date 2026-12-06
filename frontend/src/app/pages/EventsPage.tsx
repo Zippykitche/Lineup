@@ -46,27 +46,44 @@ export function EventsPage() {
   });
 
   // SORT EVENTS FROM MOST RECENT TO OLDEST
-  const sortedEvents = [...filteredEvents].sort((a, b) => {
   const getEventTime = (event: Event) => {
     const date = event.date?.split('T')[0];
 
     if (!date) return 0;
 
     const time = event.startTime || '00:00';
+    const timestamp = new Date(`${date}T${time}`).getTime();
 
-    return new Date(`${date}T${time}`).getTime();
+    return Number.isNaN(timestamp) ? 0 : timestamp;
   };
 
-  console.log(
-  sortedEvents.map((event) => ({
-    title: event.title,
-    date: event.date,
-    startTime: event.startTime,
-  }))
-);
+  // ORDER: upcoming this year (soonest first) → past (most recent first)
+  // → events in later years (soonest first)
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  ).getTime();
+  const startOfNextYear = new Date(now.getFullYear() + 1, 0, 1).getTime();
 
-  return getEventTime(b) - getEventTime(a);
-});
+  const getEventGroup = (time: number) => {
+    if (time >= startOfNextYear) return 2;
+    if (time >= startOfToday) return 0;
+    return 1;
+  };
+
+  const sortedEvents = [...filteredEvents].sort((a, b) => {
+    const timeA = getEventTime(a);
+    const timeB = getEventTime(b);
+    const groupA = getEventGroup(timeA);
+    const groupB = getEventGroup(timeB);
+
+    if (groupA !== groupB) return groupA - groupB;
+
+    // Past events: most recent first. Upcoming/later years: soonest first.
+    return groupA === 1 ? timeB - timeA : timeA - timeB;
+  });
 
   const getEventStatusColor = (status: EventStatus) => {
     switch (status) {
