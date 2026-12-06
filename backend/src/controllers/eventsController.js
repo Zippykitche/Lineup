@@ -1,7 +1,7 @@
 import { db } from '../config/firebase.js';
 import { sendNotificationToUsers } from '../services/notificationService.js';
 import { getHolidays } from '../services/eventService.js';
-import { sendEmail } from '../services/emailService.js';
+import { sendEmail, sendEventNotification } from '../services/emailService.js';
 import { getAllUsers } from '../services/userService.js';
 
 const normalizeEvent = (eventData = {}, id = null) => {
@@ -158,6 +158,11 @@ export const createEvent = async (req, res) => {
       });
     }
 
+    // Send email notifications to attendees
+    if (attendees.length > 0) {
+      await sendEventNotification(event, attendees);
+    }
+
     res.status(201).json({ data: event, status: 201 });
   } catch (err) {
     console.error('CREATE EVENT ERROR:', err);
@@ -306,6 +311,16 @@ export const deleteEvent = async (req, res) => {
   const { id } = req.params;
 
   try {
+    // Public holidays cannot be deleted
+    const eventDoc = await db.collection('events').doc(id).get();
+    if (!eventDoc.exists) {
+      return res.status(404).json({ message: 'Event not found' });
+    }
+
+    if (eventDoc.data().type === 'holiday') {
+      return res.status(403).json({ message: 'Public holidays cannot be deleted' });
+    }
+
     await db.collection('events').doc(id).delete();
     res.json({ data: null, message: 'Event deleted successfully', status: 200 });
   } catch (err) {

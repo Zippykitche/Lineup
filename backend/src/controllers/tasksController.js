@@ -7,6 +7,7 @@ import {
   getUserTasks,
 } from '../services/taskService.js';
 import { createNotification } from '../services/notificationService.js';
+import { sendTaskNotification } from '../services/emailService.js';
 
 // Create task - Editor and Super Admin
 export const createTaskHandler = async (req, res) => {
@@ -33,7 +34,7 @@ export const createTaskHandler = async (req, res) => {
       return res.status(500).json({ message: 'Failed to create task' });
     }
 
-    // Notify assignees
+    // Notify assignees via in-app notifications
     for (const assigneeId of assigneeIds) {
       await createNotification({
         userId: assigneeId,
@@ -43,6 +44,9 @@ export const createTaskHandler = async (req, res) => {
         targetType: 'task'
       });
     }
+
+    // Send email notifications to assignees
+    await sendTaskNotification(result, assigneeIds);
 
     res.status(201).json({ data: result, message: 'Task created successfully', status: 201 });
   } catch (err) {
@@ -131,9 +135,14 @@ export const updateTaskHandler = async (req, res) => {
       return res.status(404).json({ message: 'Task not found' });
     }
 
+    const updateData = { ...req.body };
+    if (req.body.assigneeIds || req.body.assignees) {
+      updateData.assigneeIds = req.body.assigneeIds || req.body.assignees;
+    }
+
     // If user is an assignee, they can ONLY update the status
     if (req.user.role === 'assignee') {
-      const updateKeys = Object.keys(req.body);
+      const updateKeys = Object.keys(updateData);
       const isOnlyStatus = updateKeys.length === 1 && updateKeys[0] === 'status';
 
       if (!isOnlyStatus) {
@@ -146,7 +155,7 @@ export const updateTaskHandler = async (req, res) => {
       }
     }
 
-    const result = await updateTask(id, req.body);
+    const result = await updateTask(id, updateData);
 
     if (!result) {
       return res.status(500).json({ message: 'Failed to update task' });
