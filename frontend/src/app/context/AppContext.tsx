@@ -151,6 +151,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const response = await api.login(email, password);
       setCurrentUser(response.user);
       localStorage.setItem('token', response.token);
+      if (response.refreshToken) {
+        localStorage.setItem('refreshToken', response.refreshToken);
+      }
       return true;
     } catch (error) {
       const appError = toAppError(error, 'Login failed. Please check your credentials and try again.', 'LOGIN_ERROR', 401);
@@ -168,6 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTasks([]);
     setNotifications([]);
     localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
   };
 
   const register = async (user: Partial<User> & { password?: string }): Promise<boolean> => {

@@ -14,7 +14,43 @@ export class RestAdapter implements IApiAdapter {
     this.baseUrl = baseUrl;
   }
 
-  private async request<T>(path: string, options?: RequestInit): Promise<ApiResponse<T>> {
+  private refreshPromise: Promise<string | null> | null = null;
+
+  /**
+   * Exchanges the stored refresh token for a new ID token.
+   * Concurrent callers share a single in-flight refresh.
+   */
+  private refreshIdToken(): Promise<string | null> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = (async () => {
+        const refreshToken = localStorage.getItem('refreshToken');
+        if (!refreshToken) return null;
+        try {
+          const res = await fetch(`${this.baseUrl}/auth/refresh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken }),
+          });
+          if (!res.ok) throw new Error('Refresh failed');
+          const json = await res.json();
+          const { token, refreshToken: newRefreshToken } = json.data || {};
+          if (!token) throw new Error('Refresh failed');
+          localStorage.setItem('token', token);
+          if (newRefreshToken) localStorage.setItem('refreshToken', newRefreshToken);
+          return token as string;
+        } catch {
+          localStorage.removeItem('token');
+          localStorage.removeItem('refreshToken');
+          return null;
+        }
+      })().finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    return this.refreshPromise;
+  }
+
+  private async request<T>(path: string, options?: RequestInit, isRetry = false): Promise<ApiResponse<T>> {
     const token = localStorage.getItem('token');
 
     let response: Response;
@@ -36,10 +72,18 @@ export class RestAdapter implements IApiAdapter {
       );
     }
 
+    // ID token likely expired: refresh once and retry
+    if (response.status === 401 && !isRetry && token && !path.startsWith('/auth/login')) {
+      const newToken = await this.refreshIdToken();
+      if (newToken) {
+        return this.request<T>(path, options, true);
+      }
+    }
+
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new AppError(
-        errorData.message || 'API Request failed',
+        errorData.message || errorData.error || 'API Request failed',
         errorData.code || 'API_ERROR',
         response.status,
         errorData
@@ -197,6 +241,7 @@ export class RestAdapter implements IApiAdapter {
 
   async logout(): Promise<void> {
     localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
   }
 
   async register(user: Partial<User> & { password?: string }): Promise<boolean> {

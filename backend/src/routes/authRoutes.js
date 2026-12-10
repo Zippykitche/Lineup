@@ -82,6 +82,49 @@ router.post('/login', async (req, res) => {
   }
 });
 
+/**
+ * Refresh route
+ * Exchanges a Firebase refresh token for a new ID token (ID tokens expire after 1 hour).
+ */
+router.post('/refresh', async (req, res) => {
+  const { refreshToken } = req.body;
+
+  if (!refreshToken) {
+    return res.status(400).json({ message: 'Refresh token is required' });
+  }
+
+  try {
+    const isEmulator = process.env.USE_EMULATOR === 'true';
+    const apiKey = process.env.FIREBASE_API_KEY;
+
+    if (!apiKey && !isEmulator) {
+      console.error('[AUTH] FIREBASE_API_KEY is missing');
+      return res.status(500).json({ message: 'Authentication service configuration error' });
+    }
+
+    const refreshUrl = isEmulator
+      ? `http://localhost:9099/securetoken.googleapis.com/v1/token?key=fake-api-key`
+      : `https://securetoken.googleapis.com/v1/token?key=${apiKey}`;
+
+    const response = await axios.post(
+      refreshUrl,
+      new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken }).toString(),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
+    );
+
+    res.json({
+      data: {
+        token: response.data.id_token,
+        refreshToken: response.data.refresh_token,
+      }
+    });
+  } catch (err) {
+    const errorMsg = err.response?.data?.error?.message || err.message;
+    console.error(`[AUTH] Token refresh FAILED: ${errorMsg}`);
+    res.status(401).json({ message: 'Session expired. Please log in again.' });
+  }
+});
+
 // Forgot password - sends reset email via Firebase
 router.post('/forgot-password', forgotPassword);
 
