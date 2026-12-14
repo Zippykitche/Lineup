@@ -4,6 +4,29 @@ import { getHolidays } from '../services/eventService.js';
 import { sendEmail, sendEventNotification } from '../services/emailService.js';
 import { getAllUsers } from '../services/userService.js';
 
+const normalizeOutputType = (value) => {
+  const mapping = {
+    'TV Package': 'TV',
+    'Radio Script': 'Radio',
+    'Social Graphic': 'Social',
+    'Web Article': 'Web',
+    Video: 'Video',
+    Photo: 'Photo',
+    TV: 'TV',
+    Radio: 'Radio',
+    Social: 'Social',
+    Web: 'Web',
+  };
+
+  return mapping[value] || value;
+};
+
+// Accepts a single value, an array, or nothing; returns a de-duplicated array
+const normalizeOutputTypes = (value) => {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  return [...new Set(list.filter(Boolean).map(normalizeOutputType))];
+};
+
 const normalizeEvent = (eventData = {}, id = null) => {
   // Ensure date is a string YYYY-MM-DD
   let date = eventData.date || '';
@@ -24,7 +47,9 @@ const normalizeEvent = (eventData = {}, id = null) => {
     attendeeIds: eventData.attendeeIds || eventData.assignees || eventData.attendees || [],
     createdBy: eventData.createdBy || eventData.created_by || null,
     status: eventData.status || null,
-    outputType: eventData.outputType || eventData.output_type || null,
+    outputTypes: normalizeOutputTypes(
+      eventData.outputTypes || eventData.output_types || eventData.outputType || eventData.output_type
+    ),
     type: eventData.type || null,
     category: eventData.category || 'General',
     priority: eventData.priority || 'medium',
@@ -76,23 +101,6 @@ const markPastEventsDoneSafely = async (events) => {
   }
 };
 
-const normalizeOutputType = (value) => {
-  const mapping = {
-    'TV Package': 'TV',
-    'Radio Script': 'Radio',
-    'Social Graphic': 'Social',
-    'Web Article': 'Web',
-    Video: 'Video',
-    Photo: 'Photo',
-    TV: 'TV',
-    Radio: 'Radio',
-    Social: 'Social',
-    Web: 'Web',
-  };
-
-  return mapping[value] || value;
-};
-
 // Create event - Editor only
 export const createEvent = async (req, res) => {
   const {
@@ -103,6 +111,8 @@ export const createEvent = async (req, res) => {
     end_time,
     endTime,
     description,
+    outputTypes,
+    output_types,
     outputType,
     output_type,
     attendeeIds,
@@ -116,7 +126,7 @@ export const createEvent = async (req, res) => {
 
   const actualStartTime = startTime || start_time;
   const actualEndTime = endTime || end_time;
-  const type = normalizeOutputType(outputType || output_type);
+  const types = normalizeOutputTypes(outputTypes || output_types || outputType || output_type);
   const attendees = attendeeIds || assignees || [];
   const actualPriority = priority || 'medium';
   const actualIsPublic = isPublic !== undefined ? isPublic : (is_public !== undefined ? is_public : true);
@@ -137,7 +147,8 @@ export const createEvent = async (req, res) => {
       status: 'Planned',
       attendeeIds: attendees,
       createdBy: req.user.uid,
-      outputType: type,
+      outputTypes: types,
+      outputType: types[0] || null, // kept for older clients
       type: eventType || 'general',
       category: category || 'General',
       priority: actualPriority,
@@ -270,8 +281,14 @@ export const updateEvent = async (req, res) => {
       updatedAt: new Date().toISOString(),
     };
 
-    if (req.body.outputType || req.body.output_type) {
-      updatePayload.outputType = normalizeOutputType(req.body.outputType || req.body.output_type);
+    const requestedOutputs =
+      req.body.outputTypes || req.body.output_types || req.body.outputType || req.body.output_type;
+    if (requestedOutputs) {
+      const types = normalizeOutputTypes(requestedOutputs);
+      updatePayload.outputTypes = types;
+      updatePayload.outputType = types[0] || null; // kept for older clients
+      delete updatePayload.output_types;
+      delete updatePayload.output_type;
     }
     
     if (req.body.attendeeIds || req.body.assignees) {

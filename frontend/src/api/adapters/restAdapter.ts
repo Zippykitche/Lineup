@@ -1,5 +1,5 @@
 import { IApiAdapter } from './apiAdapter';
-import { User, Event, Task, Notification } from '../../app/types';
+import { User, Event, Task, Notification, OutputType } from '../../app/types';
 import { ApiResponse, PaginatedResponse, QueryParams, AuthResponse, AppError } from '../types';
 
 /**
@@ -141,7 +141,12 @@ export class RestAdapter implements IApiAdapter {
       attendeeIds: event.assignees || event.attendeeIds || [],
       createdBy: event.created_by || event.createdBy,
       status: event.status,
-      outputType: (event.output_type || event.outputType || 'TV').split(' ')[0] as any,
+      outputTypes: (() => {
+        const raw = event.outputTypes || event.output_types || event.outputType || event.output_type;
+        const list: string[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
+        // Older events stored labels like "TV Package"; keep the first word
+        return [...new Set(list.map((t) => String(t).split(' ')[0]))] as OutputType[];
+      })(),
       priority: event.priority,
       category: event.category || 'General',
       isPublic: event.is_public || event.isPublic,
@@ -342,9 +347,7 @@ export class RestAdapter implements IApiAdapter {
       date: event.date,
       description: event.description,
       category: event.category,
-      output_type: event.outputType === 'TV' ? 'TV Package' : 
-                   event.outputType === 'Radio' ? 'Radio Script' :
-                   event.outputType === 'Social' ? 'Social Graphic' : 'Web Article',
+      outputTypes: event.outputTypes,
       assignees: event.attendeeIds,
       start_time: event.startTime,
       end_time: event.endTime,

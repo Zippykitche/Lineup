@@ -241,9 +241,11 @@ export function CalendarPage() {
                 >
                   <div className="font-medium truncate">{event.title}</div>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    <Badge variant="outline" className="text-[9px] border-current opacity-70">
-                      {event.outputType}
-                    </Badge>
+                    {(event.outputTypes || []).map((type) => (
+                      <Badge key={type} variant="outline" className="text-[9px] border-current opacity-70">
+                        {type}
+                      </Badge>
+                    ))}
                     <Badge className={`text-[9px] ${getEventStatusColor(event.status)}`}>
                       {event.status}
                     </Badge>
@@ -289,9 +291,11 @@ export function CalendarPage() {
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-semibold">{event.title}</h4>
-                      <Badge variant="outline" className="text-[10px]">
-                        {event.outputType}
-                      </Badge>
+                      {(event.outputTypes || []).map((type) => (
+                        <Badge key={type} variant="outline" className="text-[10px]">
+                          {type}
+                        </Badge>
+                      ))}
                       <Badge className={getEventStatusColor(event.status)}>
                         {event.status}
                       </Badge>

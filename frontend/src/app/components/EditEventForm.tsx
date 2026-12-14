@@ -4,7 +4,8 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Checkbox } from './ui/checkbox';
-import { Event } from '../types';
+import { Event, EventStatus, OutputType } from '../types';
+import { OutputTypeSelector } from './OutputTypeSelector';
 import { toast } from 'sonner';
 import { LoadingSpinner } from './ui/loading-spinner';
 import {
@@ -34,7 +35,7 @@ export function EditEventForm({ event, onClose, onSave }: Props) {
   const [selectedAttendees, setSelectedAttendees] = useState<string[]>(event.attendeeIds || []);
   const [status, setStatus] = useState<EventStatus>(event.status || 'Planned');
   const [priority, setPriority] = useState(event.priority || 'medium');
-  const [outputType, setOutputType] = useState(event.outputType || 'TV');
+  const [outputTypes, setOutputTypes] = useState<OutputType[]>(event.outputTypes || []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +51,11 @@ export function EditEventForm({ event, onClose, onSave }: Props) {
       return;
     }
 
+    if (outputTypes.length === 0) {
+      toast.error('Please select at least one output type');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await updateEvent(event.id, {
@@ -62,7 +68,7 @@ export function EditEventForm({ event, onClose, onSave }: Props) {
         attendeeIds: selectedAttendees,
         status,
         priority,
-        outputType,
+        outputTypes,
       });
       toast.success('Event updated successfully');
       onSave();
@@ -220,18 +226,12 @@ export function EditEventForm({ event, onClose, onSave }: Props) {
       </div>
 
       <div>
-        <Label>Output Type</Label>
-        <Select value={outputType} onValueChange={setOutputType} disabled={isSubmitting}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="TV">TV</SelectItem>
-            <SelectItem value="Radio">Radio</SelectItem>
-            <SelectItem value="Social">Social</SelectItem>
-            <SelectItem value="Web">Web</SelectItem>
-          </SelectContent>
-        </Select>
+        <Label>Output Types *</Label>
+        <OutputTypeSelector
+          value={outputTypes}
+          onChange={setOutputTypes}
+          disabled={isSubmitting}
+        />
       </div>
 
       <div className="flex justify-end gap-2">

@@ -14,6 +14,7 @@ import { Textarea } from './ui/textarea';
 import { Checkbox } from './ui/checkbox';
 import { toast } from 'sonner';
 import { EventStatus, OutputType } from '../types';
+import { OutputTypeSelector } from './OutputTypeSelector';
 import { LoadingSpinner } from './ui/loading-spinner';
 import {
   Select,
@@ -39,7 +40,7 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
   const [description, setDescription] = useState('');
   const [selectedAttendees, setSelectedAttendees] = useState<string[]>([]);
   const [status, setStatus] = useState<EventStatus>('Planned');
-  const [outputType, setOutputType] = useState<OutputType>('TV');
+  const [outputTypes, setOutputTypes] = useState<OutputType[]>(['TV']);
   const [category, setCategory] = useState('General');
 
   // Set today's date as default when dialog opens
@@ -72,6 +73,11 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
       return;
     }
 
+    if (outputTypes.length === 0) {
+      toast.error('Please select at least one output type');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await addEvent({
@@ -83,7 +89,7 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
         attendeeIds: selectedAttendees,
         createdBy: currentUser?.id || '',
         status,
-        outputType,
+        outputTypes,
         category,
         isPublic: true
       });
@@ -107,7 +113,7 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
     setDescription('');
     setSelectedAttendees([]);
     setStatus('Planned');
-    setOutputType('TV');
+    setOutputTypes(['TV']);
     setCategory('General');
   };
 
@@ -243,22 +249,12 @@ export function CreateEventDialog({ open, onOpenChange }: CreateEventDialogProps
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="outputType">Output Type</Label>
-            <Select 
-              value={outputType} 
-              onValueChange={(v) => setOutputType(v as OutputType)}
+            <Label>Output Types *</Label>
+            <OutputTypeSelector
+              value={outputTypes}
+              onChange={setOutputTypes}
               disabled={isSubmitting}
-            >
-              <SelectTrigger id="outputType">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="TV">TV</SelectItem>
-                <SelectItem value="Radio">Radio</SelectItem>
-                <SelectItem value="Social">Social</SelectItem>
-                <SelectItem value="Web">Web</SelectItem>
-              </SelectContent>
-            </Select>
+            />
           </div>
 
           <div className="space-y-2">

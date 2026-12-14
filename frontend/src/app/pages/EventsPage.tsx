@@ -232,14 +232,16 @@ export function EventsPage() {
                           {event.title}
                         </h4>
 
-                        {!isSystemHoliday && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] uppercase"
-                          >
-                            {event.outputType}
-                          </Badge>
-                        )}
+                        {!isSystemHoliday &&
+                          (event.outputTypes || []).map((type) => (
+                            <Badge
+                              key={type}
+                              variant="outline"
+                              className="text-[10px] uppercase"
+                            >
+                              {type}
+                            </Badge>
+                          ))}
 
                         <Badge
                           className={getEventStatusColor(

@@ -149,9 +149,13 @@ export function TaskDetailsDialog({ task, open, onOpenChange }: TaskDetailsDialo
                         <div className="text-sm text-blue-700 dark:text-blue-300 mt-1 break-words">
                           {format(parseISO(linkedEvent.date), 'MMM d, yyyy')} • {linkedEvent.startTime} - {linkedEvent.endTime}
                         </div>
-                        <Badge variant="outline" className="mt-2 text-xs inline-block">
-                          {linkedEvent.outputType}
-                        </Badge>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {(linkedEvent.outputTypes || []).map((type) => (
+                            <Badge key={type} variant="outline" className="text-xs">
+                              {type}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
                     ) : (
                       <div className="text-sm text-gray-500">Event not found</div>

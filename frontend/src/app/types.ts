@@ -10,6 +10,8 @@ export type EventStatus = 'Planned' | 'In Progress' | 'Done';
 
 export type OutputType = 'TV' | 'Radio' | 'Social' | 'Web';
 
+export const OUTPUT_TYPES: OutputType[] = ['TV', 'Radio', 'Social', 'Web'];
+
 export type EventType = 'general' | 'holiday';
 
 export interface Event {
@@ -22,7 +24,7 @@ export interface Event {
   attendeeIds: string[];
   createdBy: string;
   status: EventStatus;
-  outputType: OutputType;
+  outputTypes: OutputType[];
   type?: EventType;
   category?: string;
   priority?: TaskPriority;

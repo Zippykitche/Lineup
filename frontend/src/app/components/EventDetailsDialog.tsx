@@ -131,7 +131,9 @@ export function EventDetailsDialog({
           ) : (
             <div className="space-y-4">
               <div className="flex items-center gap-3 flex-wrap">
-                <Badge variant="outline">{event.outputType}</Badge>
+                {(event.outputTypes || []).map((type) => (
+                  <Badge key={type} variant="outline">{type}</Badge>
+                ))}
                 <Badge className={getEventStatusColor(status)}>{status}</Badge>
                 <Badge className={getPriorityColor(event.priority)}>{event.priority || 'Medium'} Priority</Badge>
                 <Badge variant="outline" className={getCategoryColor(event.category || 'General')}>

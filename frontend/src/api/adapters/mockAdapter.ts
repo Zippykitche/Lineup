@@ -96,7 +96,7 @@ export class MockAdapter implements IApiAdapter {
       attendeeIds: event.attendeeIds || [],
       createdBy: event.createdBy || '1',
       status: event.status || 'Planned',
-      outputType: event.outputType || 'Web',
+      outputTypes: event.outputTypes?.length ? event.outputTypes : ['Web'],
     };
     mockDb.events.unshift(newEvent);
     return { data: newEvent, status: 201 };
