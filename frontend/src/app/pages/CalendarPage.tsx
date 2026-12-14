@@ -2,11 +2,9 @@ import { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
 import { Calendar } from '../components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
-import { ScrollArea } from '../components/ui/scroll-area';
-import { ChevronLeft, ChevronRight, Plus, CalendarIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Plus, CalendarIcon, Clock } from 'lucide-react';
 import { CreateEventDialog } from '../components/CreateEventDialog';
 import { EventDetailsDialog } from '../components/EventDetailsDialog';
 import {
@@ -20,12 +18,9 @@ import {
   isSameDay,
   isSameMonth,
   parseISO,
-  parse,
-  isValid,
 } from 'date-fns';
 import { Badge } from '../components/ui/badge';
 import { Event, EventStatus } from '../types';
-import { cn } from '../components/ui/utils';
 
 export function CalendarPage() {
   const { currentUser, events, users } = useApp();
@@ -35,7 +30,6 @@ export function CalendarPage() {
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [selectedDay, setSelectedDay] = useState<Date | null>(new Date());
   const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const [manualDateInput, setManualDateInput] = useState('');
 
   const isSuperAdmin = currentUser?.role === 'super_admin';
   const isEditor = currentUser?.role === 'editor';
@@ -273,18 +267,14 @@ export function CalendarPage() {
 
   const renderDayView = () => {
     const currentDay = selectedDay ?? currentDate;
-    const dayEvents = getEventsForDate(currentDay);
+    const dayEvents = [...getEventsForDate(currentDay)].sort((a, b) =>
+      (a.startTime || '').localeCompare(b.startTime || '')
+    );
 
     return (
       <div className="space-y-4">
-        <div className="text-center">
-          <h3 className="text-lg font-semibold">
-            {format(currentDay, 'EEEE, MMMM d, yyyy')}
-          </h3>
-        </div>
-
         {dayEvents.length === 0 ? (
-          <div className="border rounded-lg p-8 text-center text-gray-600">
+          <div className="border rounded-lg p-8 text-center text-muted-foreground">
             No events scheduled for this day.
           </div>
         ) : (
@@ -292,7 +282,7 @@ export function CalendarPage() {
             {dayEvents.map((event) => (
               <div
                 key={event.id}
-                className="border rounded-lg p-4 bg-white hover:bg-gray-50 cursor-pointer"
+                className="border rounded-lg p-4 bg-card hover:bg-muted/50 cursor-pointer"
                 onClick={() => setSelectedEvent(event)}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -311,11 +301,18 @@ export function CalendarPage() {
                     </div>
 
                     {event.description && (
-                      <p className="text-sm text-gray-500 mt-2">{event.description}</p>
+                      <p className="text-sm text-muted-foreground mt-2">{event.description}</p>
                     )}
 
-                    <div className="text-xs text-gray-500 mt-2">
-                      Created by {getCreatorName(event.createdBy)}
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground mt-2">
+                      {event.startTime && (
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {event.startTime}
+                          {event.endTime ? ` – ${event.endTime}` : ''}
+                        </span>
+                      )}
+                      <span>Created by {getCreatorName(event.createdBy)}</span>
                     </div>
                   </div>
                 </div>
@@ -369,62 +366,15 @@ export function CalendarPage() {
     }
   };
 
-  const handleManualDateJump = () => {
-    if (manualDateInput.trim()) {
-      // Try different date formats
-      const formats = ['yyyy-MM-dd', 'MM/dd/yyyy', 'dd/MM/yyyy', 'MMM dd, yyyy', 'MMMM dd, yyyy'];
-      let parsedDate: Date | null = null;
+  const headerLabel =
+    view === 'month'
+      ? format(currentDate, 'MMMM yyyy')
+      : view === 'week'
+      ? `${format(startOfWeek(currentDate), 'MMM d')} – ${format(endOfWeek(currentDate), 'MMM d, yyyy')}`
+      : format(selectedDay ?? currentDate, 'EEEE, MMMM d, yyyy');
 
-      for (const fmt of formats) {
-        parsedDate = parse(manualDateInput, fmt, new Date());
-        if (isValid(parsedDate)) {
-          break;
-        }
-      }
-
-      if (parsedDate && isValid(parsedDate)) {
-        handleJumpToDate(parsedDate);
-        setManualDateInput('');
-        return;
-      }
-
-      // Try to parse as month and year (e.g., "January 2024" or "Jan 2024")
-      const monthYearMatch = manualDateInput.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\s+(\d{4})$/i);
-      if (monthYearMatch) {
-        const monthName = monthYearMatch[1].toLowerCase();
-        const year = parseInt(monthYearMatch[2]);
-        const monthIndex = [
-          'january', 'february', 'march', 'april', 'may', 'june',
-          'july', 'august', 'september', 'october', 'november', 'december'
-        ].findIndex(m => m.startsWith(monthName.substring(0, 3)));
-
-        if (monthIndex !== -1) {
-          const targetDate = new Date(year, monthIndex, 1);
-          handleJumpToDate(targetDate);
-          setManualDateInput('');
-          return;
-        }
-      }
-
-      // Try to parse as year only (e.g., "2024")
-      const yearMatch = manualDateInput.match(/^(\d{4})$/);
-      if (yearMatch) {
-        const year = parseInt(yearMatch[1]);
-        const targetDate = new Date(year, 0, 1);
-        handleJumpToDate(targetDate);
-        setManualDateInput('');
-        return;
-      }
-
-      alert('Invalid date format. Please use: MM/DD/YYYY, YYYY-MM-DD, or Month YYYY');
-    }
-  };
-
-  const handleManualDateKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleManualDateJump();
-    }
-  };
+  // Years around the one being viewed, so the picker never runs out
+  const yearOptions = Array.from({ length: 11 }, (_, i) => currentDate.getFullYear() - 5 + i);
 
   return (
     <div className="space-y-6">
@@ -457,138 +407,76 @@ export function CalendarPage() {
 
               <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <CalendarIcon className="w-4 h-4 mr-2" />
-                    Jump to Date
+                  <Button
+                    variant="ghost"
+                    className="ml-1 h-auto px-2 py-1 text-lg font-semibold"
+                    title="Jump to a date"
+                  >
+                    <CalendarIcon className="w-4 h-4 mr-2 text-muted-foreground" />
+                    {headerLabel}
+                    <ChevronDown className="w-4 h-4 ml-1 text-muted-foreground" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent
-              className="w-65 rounded-xl border bg-white p-4 shadow-lg"
-              align="start"
-            >
-              <div className="space-y-3">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-semibold text-gray-900">
-                      Select Date
-                    </h2>
+                <PopoverContent className="w-auto rounded-xl p-3" align="start">
+                  <div className="flex gap-2 mb-2">
+                    <select
+                      aria-label="Month"
+                      value={currentDate.getMonth()}
+                      onChange={(e) => {
+                        const newDate = new Date(currentDate);
+                        newDate.setMonth(Number(e.target.value));
+                        setCurrentDate(newDate);
+                      }}
+                      className="rounded-md bg-muted px-2 py-1 text-xs font-medium outline-none"
+                    >
+                      {Array.from({ length: 12 }).map((_, index) => (
+                        <option key={index} value={index}>
+                          {format(new Date(2025, index, 1), 'MMM')}
+                        </option>
+                      ))}
+                    </select>
 
-                    <div className="mt-2 flex gap-2">
-                      {/* Month */}
-                      <select
-                        value={currentDate.getMonth()}
-                        onChange={(e) => {
-                          const newDate = new Date(currentDate);
-                          newDate.setMonth(Number(e.target.value));
-                          setCurrentDate(newDate);
-                        }}
-                        className="rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 outline-none"
-                      >
-                        {Array.from({ length: 12 }).map((_, index) => (
-                          <option key={index} value={index}>
-                            {format(new Date(2025, index, 1), 'MMM')}
-                          </option>
-                        ))}
-                      </select>
-
-                      {/* Year */}
-                      <select
-                        value={currentDate.getFullYear()}
-                        onChange={(e) => {
-                          const newDate = new Date(currentDate);
-                          newDate.setFullYear(Number(e.target.value));
-                          setCurrentDate(newDate);
-                        }}
-                        className="rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 outline-none"
-                      >
-                        {Array.from({ length: 11 }).map((_, index) => {
-                          const year = 2020 + index;
-                          return (
-                            <option key={year} value={year}>
-                              {year}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
+                    <select
+                      aria-label="Year"
+                      value={currentDate.getFullYear()}
+                      onChange={(e) => {
+                        const newDate = new Date(currentDate);
+                        newDate.setFullYear(Number(e.target.value));
+                        setCurrentDate(newDate);
+                      }}
+                      className="rounded-md bg-muted px-2 py-1 text-xs font-medium outline-none"
+                    >
+                      {yearOptions.map((year) => (
+                        <option key={year} value={year}>
+                          {year}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
-                  {/* Date badge */}
-                  <div className="rounded-lg bg-blue-600 px-2 py-1 text-center">
-                    <div className="text-lg font-bold text-white leading-none">
-                      {format(selectedDay ?? currentDate, 'dd')}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Calendar */}
-                <Calendar
-                  mode="single"
-                  selected={selectedDay ?? currentDate}
-                  month={currentDate}
-                  onMonthChange={setCurrentDate}
-                  onSelect={(date) => {
-                    if (date) {
-                      setSelectedDay(date);
-                      setCurrentDate(date);
-                    }
-                  }}
-                  initialFocus
-                  className="rounded-md"
-                  classNames={{
-                    caption: "hidden",
-                    nav: "hidden",
-                    head_row: "grid grid-cols-7",
-                    head_cell:
-                      "text-center text-[10px] font-semibold text-gray-500",
-                    row: "grid grid-cols-7 mt-1",
-                    cell: "text-center",
-                    day:
-                      "h-7 w-7 rounded-full text-xs font-medium text-gray-800 hover:bg-blue-100 hover:text-blue-600",
-                    day_selected:
-                      "bg-blue-600 text-white hover:bg-blue-600",
-                    day_today:
-                      "border border-blue-600 text-blue-600",
-                    day_outside:
-                      "text-gray-300 opacity-60",
-                  }}
-                />
-
-                {/* Confirm button */}
-                <Button
-                  className="w-full rounded-md bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700"
-                  onClick={() => {
-                    handleJumpToDate(selectedDay ?? currentDate);
-                  }}
-                >
-                  Confirm
-                </Button>
-              </div>
-            </PopoverContent>
+                  <Calendar
+                    mode="single"
+                    selected={selectedDay ?? currentDate}
+                    month={currentDate}
+                    onMonthChange={setCurrentDate}
+                    onSelect={handleJumpToDate}
+                    initialFocus
+                    className="p-0"
+                    classNames={{
+                      caption: "hidden",
+                      nav: "hidden",
+                      head_row: "grid grid-cols-7",
+                      head_cell: "text-center text-[10px] font-semibold text-muted-foreground",
+                      row: "grid grid-cols-7 mt-1",
+                      cell: "text-center",
+                      day: "h-8 w-8 rounded-full text-xs font-medium hover:bg-blue-100 hover:text-blue-600",
+                      day_selected: "bg-blue-600 text-white hover:bg-blue-600",
+                      day_today: "border border-blue-600 text-blue-600",
+                      day_outside: "text-gray-300 opacity-60",
+                    }}
+                  />
+                </PopoverContent>
               </Popover>
-
-              <div className="flex items-center gap-2">
-                <Input
-                  type="text"
-                  placeholder="MM/DD/YYYY"
-                  value={manualDateInput}
-                  onChange={(e) => setManualDateInput(e.target.value)}
-                  onKeyPress={handleManualDateKeyPress}
-                  className="w-40 h-8 text-sm"
-                />
-                <Button variant="outline" size="sm" onClick={handleManualDateJump}>
-                  Go
-                </Button>
-              </div>
-
-              <h3 className="text-lg font-semibold ml-2">
-                {view === 'month'
-                  ? format(currentDate, 'MMMM yyyy')
-                  : view === 'week'
-                  ? `${format(startOfWeek(currentDate), 'MMM d')} - ${format(endOfWeek(currentDate), 'MMM d, yyyy')}`
-                  : (selectedDay ? format(selectedDay, 'EEEE, MMMM d, yyyy') : format(currentDate, 'EEEE, MMMM d, yyyy'))}
-              </h3>
             </div>
 
             <div className="flex gap-2">
