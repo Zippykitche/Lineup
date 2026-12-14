@@ -258,6 +258,13 @@ export const updateEvent = async (req, res) => {
   const { id } = req.params;
 
   try {
+    const eventRef = db.collection('events').doc(id);
+    const existingDoc = await eventRef.get();
+    if (!existingDoc.exists) {
+      return res.status(404).json({ message: 'Event not found' });
+    }
+    const previousAttendees = existingDoc.data().attendeeIds || [];
+
     const updatePayload = {
       ...req.body,
       updatedAt: new Date().toISOString(),
@@ -275,11 +282,27 @@ export const updateEvent = async (req, res) => {
       (key) => updatePayload[key] === undefined && delete updatePayload[key]
     );
 
-    await db.collection('events').doc(id).update(updatePayload);
-    
-    const updatedDoc = await db.collection('events').doc(id).get();
+    await eventRef.update(updatePayload);
+
+    const updatedDoc = await eventRef.get();
+    const updatedEvent = normalizeEvent(updatedDoc.data(), id);
+
+    // Notify only people who were just added
+    const newAttendees = (updatedEvent.attendeeIds || []).filter(
+      (uid) => !previousAttendees.includes(uid)
+    );
+    if (newAttendees.length > 0) {
+      await sendNotificationToUsers(newAttendees, {
+        message: `You have been added to the event: ${updatedEvent.title} on ${updatedEvent.date}`,
+        type: 'meeting',
+        targetId: id,
+        targetType: 'event',
+      });
+      await sendEventNotification(updatedEvent, newAttendees, { isUpdate: true });
+    }
+
     res.json({ 
-      data: normalizeEvent(updatedDoc.data(), id), 
+      data: updatedEvent, 
       message: 'Event updated successfully', 
       status: 200 
     });

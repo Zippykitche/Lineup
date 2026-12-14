@@ -2,6 +2,7 @@ import axios from 'axios';
 import { adminAuth as auth, db } from '../config/firebase.js';
 import { auth as clientAuth } from '../config/firebaseClient.js';
 import { sendPasswordResetEmail } from 'firebase/auth';
+import { sendWelcomeEmail } from '../services/emailService.js';
 
 const normalizeUser = (userDoc) => {
   if (!userDoc) return null;
@@ -18,18 +19,6 @@ const normalizeUser = (userDoc) => {
     updatedAt: userDoc.updatedAt || userDoc.updated_at || null,
     createdBy: userDoc.createdBy || userDoc.created_by || null,
   };
-};
-
-// Helper to simulate sending an email
-const sendWelcomeEmail = async (email, name, resetLink) => {
-  console.log('--------------------------------------------------');
-  console.log(`📧 SENDING WELCOME EMAIL TO: ${email}`);
-  console.log(`Hi ${name},`);
-  console.log('Welcome to Lineup! Your account has been created by an administrator.');
-  console.log(`Please use the following link to set your password: ${resetLink}`);
-  console.log('--------------------------------------------------');
-  // In a real app, you would use Nodemailer, SendGrid, etc. here
-  return true;
 };
 
 // Register user with role - Super Admin only
@@ -88,6 +77,8 @@ export const createUser = async (req, res) => {
     };
 
     await db.collection('users').doc(userRecord.uid).set(userDoc);
+
+    await sendWelcomeEmail(email, name, role);
 
     res.status(201).json({ data: normalizeUser(userDoc), message: `User ${name} created successfully and welcome email sent.`, status: 201 });
   } catch (err) {

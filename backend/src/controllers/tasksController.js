@@ -161,6 +161,27 @@ export const updateTaskHandler = async (req, res) => {
       return res.status(500).json({ message: 'Failed to update task' });
     }
 
+    // Notify only people who were just assigned
+    if (updateData.assigneeIds) {
+      const previousAssignees = task.assigneeIds || [];
+      const newAssignees = updateData.assigneeIds.filter(
+        (uid) => !previousAssignees.includes(uid)
+      );
+      if (newAssignees.length > 0) {
+        const updatedTask = { ...task, ...updateData };
+        for (const assigneeId of newAssignees) {
+          await createNotification({
+            userId: assigneeId,
+            message: `You have been assigned the task: ${updatedTask.title}`,
+            type: 'task',
+            targetId: id,
+            targetType: 'task',
+          });
+        }
+        await sendTaskNotification(updatedTask, newAssignees, { isUpdate: true });
+      }
+    }
+
     res.json({ data: result, message: 'Task updated successfully', status: 200 });
   } catch (err) {
     console.error(err);
