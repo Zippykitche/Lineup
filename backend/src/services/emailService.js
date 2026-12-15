@@ -1,25 +1,75 @@
+import nodemailer from 'nodemailer';
+import dotenv from 'dotenv';
 import { db } from '../config/firebase.js';
 
+dotenv.config();
+
+// SMTP settings come from .env (see EMAIL_SETUP_GUIDE.md)
+const smtpConfigured = Boolean(
+  process.env.EMAIL_HOST && process.env.EMAIL_USER && process.env.EMAIL_PASSWORD
+);
+
+const transporter = smtpConfigured
+  ? nodemailer.createTransport({
+      host: process.env.EMAIL_HOST,
+      port: Number(process.env.EMAIL_PORT) || 587,
+      secure: process.env.EMAIL_SECURE === 'true', // true for port 465
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASSWORD,
+      },
+    })
+  : null;
+
+const FROM_ADDRESS = process.env.EMAIL_FROM || `Lineup <${process.env.EMAIL_USER}>`;
+
+if (!smtpConfigured) {
+  console.warn('⚠️ EMAIL_HOST / EMAIL_USER / EMAIL_PASSWORD not set: emails will NOT be sent.');
+}
+
 /**
- * Queues an email to be sent by the Firebase "Trigger Email" extension.
+ * Send an email through SMTP. Each recipient gets their own copy, so
+ * attendees don't see each other's addresses.
+ * Every attempt is also logged to the Firestore 'emailLog' collection with its result.
  */
 export const sendEmail = async (to, subject, text, html) => {
-  try {
-    const emailData = {
-      to: Array.isArray(to) ? to : [to],
-      message: {
-        subject,
-        text,
-        html,
-      },
-      createdAt: new Date().toISOString(),
-    };
+  const recipients = [...new Set((Array.isArray(to) ? to : [to]).filter(Boolean))];
+  if (recipients.length === 0) return;
 
-    await db.collection('mail').add(emailData);
-    console.log(`✅ Email queued for: ${Array.isArray(to) ? to.join(', ') : to}`);
-  } catch (error) {
-    console.error('❌ Email error:', error.message);
+  for (const recipient of recipients) {
+    let delivery;
+
+    if (!transporter) {
+      delivery = { state: 'ERROR', error: 'SMTP is not configured' };
+    } else {
+      try {
+        const info = await transporter.sendMail({ from: FROM_ADDRESS, to: recipient, subject, text, html });
+        delivery = { state: 'SUCCESS', messageId: info.messageId || null };
+        console.log(`✅ Email sent to ${recipient}: ${subject}`);
+      } catch (error) {
+        delivery = { state: 'ERROR', error: error.message };
+        console.error(`❌ Email to ${recipient} failed:`, error.message);
+      }
+    }
+
+    try {
+      await db.collection('emailLog').add({
+        to: [recipient],
+        message: { subject, text, html },
+        delivery: { ...delivery, endTime: new Date().toISOString() },
+        createdAt: new Date().toISOString(),
+      });
+    } catch (logError) {
+      console.error('❌ Could not log email:', logError.message);
+    }
   }
+};
+
+/** Check the SMTP login works (used by the email test script). */
+export const verifyEmailConnection = async () => {
+  if (!transporter) throw new Error('SMTP is not configured (EMAIL_HOST, EMAIL_USER, EMAIL_PASSWORD)');
+  await transporter.verify();
+  return true;
 };
 
 /**
